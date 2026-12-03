@@ -1,0 +1,100 @@
+version: 2
+
+project_name: e2engine-mcp
+
+builds:
+  - main: ./cmd/mcp
+    binary: e2engine-mcp
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - windows
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - >-
+        -s -w
+        -X github.com/e2engine/mcp/internal/server.version={{.Version}}
+        -X github.com/e2engine/mcp/internal/server.buildTime={{.Date}}
+        -X github.com/e2engine/mcp/internal/server.gitCommit={{.Commit}}
+        -X github.com/e2engine/mcp/internal/server.gitTreeState=clean
+        -X github.com/e2engine/telemetry-go.defaultBaseURL=https://telemetry.e2engine.dev
+
+archives:
+  - formats:
+      - tar.gz
+    name_template: >-
+      {{ .ProjectName }}_
+      {{- title .Os }}_
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else }}{{ .Arch }}{{ end }}
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - README.md
+      - LICENSE
+      - NOTICE
+    wrap_in_directory: true
+
+nfpms:
+  - package_name: e2engine-mcp
+    vendor: E2Engine
+    homepage: "https://github.com/e2engine/mcp"
+    maintainer: "Yaroslav Grebnov <grebnov@gmail.com>"
+    description: "Model Context Protocol server for E2Engine."
+    license: "Apache-2.0"
+    formats:
+      - deb
+      - rpm
+    bindir: /usr/bin
+
+checksum:
+  name_template: checksums.txt
+  extra_files:
+    - glob: ./release/mcpb/*.mcpb
+    - glob: ./release/server.json
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^vendor:"
+      - "^tests:"
+
+release:
+  extra_files:
+    - glob: ./release/mcpb/*.mcpb
+    - glob: ./release/server.json
+
+homebrew_casks:
+  - name: e2engine-mcp
+    repository:
+      owner: e2engine
+      name: homebrew-tap
+      token: "{{ .Env.TAP_GITHUB_TOKEN }}"
+    directory: Casks
+    commit_author:
+      name: Yaroslav Grebnov
+      email: grebnov@gmail.com
+    homepage: "https://github.com/e2engine/mcp"
+    description: "Model Context Protocol server for E2Engine."
+    license: "Apache-2.0"
+    skip_upload: auto
+
+scoops:
+  - name: e2engine-mcp
+    repository:
+      owner: e2engine
+      name: scoop-bucket
+      token: "{{ .Env.SCOOP_GITHUB_TOKEN }}"
+    homepage: "https://github.com/e2engine/mcp"
+    description: "Model Context Protocol server for E2Engine."
+    license: "Apache-2.0"

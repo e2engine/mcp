@@ -1,0 +1,108 @@
+# This Makefile contains targets for installing various development tools.
+# The tools are installed in a local bin directory, making it easy to manage
+# project-specific tool versions without affecting the system-wide installation.
+
+TOOLS_DIR ?= $(shell dirname $(abspath $(lastword $(MAKEFILE_LIST))))
+BIN_DIR   ?= $(TOOLS_DIR)/bin
+
+OS   := $(shell uname -s | tr A-Z a-z)
+ARCH := $(shell uname -m)
+
+GOLANGCI_LINT_VERSION ?= $(shell go -C $(TOOLS_DIR) list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2)
+MOCKGEN_VERSION       ?= $(shell go -C $(TOOLS_DIR) list -m -f '{{.Version}}' go.uber.org/mock)
+GOVULNCHECK_VERSION   ?= $(shell go -C $(TOOLS_DIR) list -m -f '{{.Version}}' golang.org/x/vuln)
+
+GOLANGCI_LINT := $(BIN_DIR)/golangci-lint-$(OS)-$(ARCH)-$(GOLANGCI_LINT_VERSION)
+MOCKGEN       := $(BIN_DIR)/mockgen-$(OS)-$(ARCH)-$(MOCKGEN_VERSION)
+GOVULNCHECK   := $(BIN_DIR)/govulncheck-$(OS)-$(ARCH)-$(GOVULNCHECK_VERSION)
+MCPB_BIN      := $(BIN_DIR)/mcpb-$(OS)-$(ARCH)
+MCPB_SOURCES  := $(wildcard $(TOOLS_DIR)/mcpb/*.go $(TOOLS_DIR)/mcpb/cmd/*.go)
+
+GOLANGCI_LINT_LINK := $(BIN_DIR)/golangci-lint
+MOCKGEN_LINK       := $(BIN_DIR)/mockgen
+GOVULNCHECK_LINK   := $(BIN_DIR)/govulncheck
+MCPB_LINK          := $(BIN_DIR)/mcpb
+
+$(GOLANGCI_LINT):
+	$(call go-install-tool,$@,github.com/golangci/golangci-lint/v2/cmd/golangci-lint,$(GOLANGCI_LINT_VERSION))
+
+$(MOCKGEN):
+	$(call go-install-tool,$@,go.uber.org/mock/mockgen,$(MOCKGEN_VERSION))
+
+$(GOVULNCHECK):
+	$(call go-install-tool,$@,golang.org/x/vuln/cmd/govulncheck,$(GOVULNCHECK_VERSION))
+
+$(MCPB_BIN): $(MCPB_SOURCES) $(TOOLS_DIR)/go.mod
+	@mkdir -p $(BIN_DIR)
+	go -C $(TOOLS_DIR) build -o $@ ./mcpb/cmd
+
+.PHONY: $(GOLANGCI_LINT_LINK)
+$(GOLANGCI_LINT_LINK): $(GOLANGCI_LINT)
+	$(call create-symlink,$(GOLANGCI_LINT),$(GOLANGCI_LINT_LINK))
+
+.PHONY: $(MOCKGEN_LINK)
+$(MOCKGEN_LINK): $(MOCKGEN)
+	$(call create-symlink,$(MOCKGEN),$(MOCKGEN_LINK))
+
+.PHONY: $(GOVULNCHECK_LINK)
+$(GOVULNCHECK_LINK): $(GOVULNCHECK)
+	$(call create-symlink,$(GOVULNCHECK),$(GOVULNCHECK_LINK))
+
+.PHONY: $(MCPB_LINK)
+$(MCPB_LINK): $(MCPB_BIN)
+	$(call create-symlink,$(MCPB_BIN),$(MCPB_LINK))
+
+TOOLS := install-golangci-lint install-mockgen install-govulncheck install-mcpb
+
+.PHONY: install-tools
+install-tools: $(TOOLS)
+
+.PHONY: install-golangci-lint
+install-golangci-lint: $(GOLANGCI_LINT) $(GOLANGCI_LINT_LINK)
+
+.PHONY: install-mockgen
+install-mockgen: $(MOCKGEN) $(MOCKGEN_LINK)
+
+.PHONY: install-govulncheck
+install-govulncheck: $(GOVULNCHECK) $(GOVULNCHECK_LINK)
+
+.PHONY: install-mcpb
+install-mcpb: $(MCPB_BIN) $(MCPB_LINK)
+
+.PHONY: clean-tools
+clean-tools:
+	rm -rf $(BIN_DIR)/*
+
+# Update all tools
+.PHONY: update-tools
+update-tools: clean-tools install-tools
+
+# go-install-tool installs a Go tool.
+#
+# $(1) binary path
+# $(2) repo URL
+# $(3) version
+define go-install-tool
+	@[ -f $(1) ] || { \
+	set -e ;\
+	TMP_DIR=$$(mktemp -d); \
+	trap 'rm -rf "$$TMP_DIR"' EXIT; \
+	cd $$TMP_DIR ;\
+	echo "Installing $(2)@$(3) to $(1)" ;\
+	go mod init tmp ;\
+	GOBIN=$$TMP_DIR go install $(2)@$(3) ;\
+	mkdir -p $(dir $(1)) ;\
+	mv $$TMP_DIR/$$(basename $(2)) $(1) ;\
+	}
+endef
+
+# create-symlink creates a relative symlink to the platform-specific binary.
+#
+# $(1) platform-specific binary path
+# $(2) symlink path
+define create-symlink
+	@if [ ! -e $(2) ] || [ "$$([ -L $(2) ] && readlink $(2))" != "$$(basename $(1))" ]; then \
+		echo "Creating symlink: $(2) -> $$(basename $(1))"; \
+		ln -sf $$(basename $(1)) $(2); \
+	fi
+endef

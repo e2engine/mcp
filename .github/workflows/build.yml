@@ -1,0 +1,98 @@
+name: build
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout MCP
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mcp
+          fetch-depth: 0
+
+      # Temporary local-module checkout. Remove after Capabilities is published
+      # and its replace directive is removed from go.mod.
+      - name: Checkout capabilities
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: e2engine/capabilities
+          path: capabilities
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+
+      - name: Verify
+        working-directory: mcp
+        run: make verify
+
+      - name: Build MCP
+        working-directory: mcp
+        run: make build
+
+      - name: Checkout E2Engine tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: e2engine/tests
+          ref: stable
+          path: e2engine-tests
+
+      - name: Build MCP for E2E tests
+        working-directory: mcp
+        run: make build-e2e E2E_MCP_PATH="$GITHUB_WORKSPACE/e2engine-tests/mcp/bin/mcp"
+
+      - name: Run MCP E2E tests
+        run: make -C e2engine-tests test-mcp-prebuilt
+
+      - name: Check GoReleaser configuration
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.1
+          args: check
+          workdir: mcp
+
+      - name: Build release binaries for MCPB packaging
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.1
+          args: build --snapshot --clean
+          workdir: mcp
+
+      - name: Build and validate MCP Bundles
+        working-directory: mcp
+        run: make mcpb mcpb-validate
+
+      - name: Build complete release snapshot
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.1
+          args: release --snapshot --clean --skip=publish
+          workdir: mcp
+
+      - name: Revalidate MCP Bundles
+        working-directory: mcp
+        run: make mcpb-validate
+
+      - name: Upload release snapshot
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: e2engine-mcp-snapshot
+          path: |
+            mcp/dist/*
+            mcp/release/mcpb/*.mcpb
+            mcp/release/server.json
+          if-no-files-found: error
