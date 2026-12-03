@@ -23,6 +23,21 @@ builds:
         -X github.com/e2engine/mcp/internal/server.gitTreeState=clean
         -X github.com/e2engine/telemetry-go.defaultBaseURL=https://telemetry.e2engine.dev
 
+# Sign and notarize macOS executables before archives and MCP Bundles are made.
+# Snapshot builds without signing credentials remain usable in pull requests.
+notarize:
+  macos:
+    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
+      sign:
+        certificate: "{{ .Env.MACOS_SIGN_P12 }}"
+        password: "{{ .Env.MACOS_SIGN_PASSWORD }}"
+      notarize:
+        issuer_id: "{{ .Env.MACOS_NOTARY_ISSUER_ID }}"
+        key_id: "{{ .Env.MACOS_NOTARY_KEY_ID }}"
+        key: "{{ .Env.MACOS_NOTARY_KEY }}"
+        wait: true
+        timeout: 20m
+
 archives:
   - formats:
       - tar.gz
@@ -57,7 +72,7 @@ checksum:
   name_template: checksums.txt
   extra_files:
     - glob: ./release/mcpb/*.mcpb
-    - glob: ./release/server.json
+    - glob: ./release/server*.json
 
 snapshot:
   version_template: "{{ incpatch .Version }}-next"
@@ -72,7 +87,7 @@ changelog:
 release:
   extra_files:
     - glob: ./release/mcpb/*.mcpb
-    - glob: ./release/server.json
+    - glob: ./release/server*.json
 
 homebrew_casks:
   - name: e2engine-mcp
