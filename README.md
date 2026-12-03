@@ -143,7 +143,8 @@ make release-snapshot
 Snapshot artifacts are written to the ignored `dist/` directory. This command
 uses GoReleaser snapshot mode and explicitly skips publishing. It also creates
 and validates all six platform MCP Bundles and a versioned Registry
-`server.json` under the ignored `release/` directory.
+`server.json` under the ignored `release/` directory. Snapshots built without
+Apple credentials are unsigned.
 
 To rebuild MCP Bundles from an existing GoReleaser `dist/artifacts.json`, run:
 
@@ -176,8 +177,8 @@ Create and push an annotated semantic-version tag from the commit intended for
 release:
 
 ```bash
-git tag -a v0.3.0 -m "Release v0.3.0"
-git push origin v0.3.0
+git tag -a vX.Y.Z -m "Release vX.Y.Z"
+git push origin vX.Y.Z
 ```
 
 The release workflow builds and publishes:
@@ -198,9 +199,12 @@ Production binaries receive their version and build metadata through linker
 flags. They also use `https://telemetry.e2engine.dev` as the telemetry service
 base URL.
 
-The release job first builds and validates the MCP Bundles, then GoReleaser
-publishes the native artifacts, bundles, and generated `server.json` to the
-GitHub Release. A separate least-privilege job downloads that exact
+The release workflow requires the same five Apple signing and notarization
+secrets as CLI: `MACOS_SIGN_P12`, `MACOS_SIGN_PASSWORD`, `MACOS_NOTARY_KEY`,
+`MACOS_NOTARY_KEY_ID`, and `MACOS_NOTARY_ISSUER_ID`. GoReleaser signs and
+notarizes macOS binaries before they enter the native archives and MCP Bundles.
+A macOS candidate job verifies the Developer ID signatures in both formats
+before the release job publishes them. A separate job downloads the published
 `server.json`, validates it with the pinned official `mcp-publisher`,
 authenticates with GitHub OIDC, and publishes it to the Registry. Registry
 publication cannot run until the GitHub Release succeeds.
